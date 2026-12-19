@@ -7,6 +7,7 @@
 | 现象或改动 | 设计说明 | 优先看哪段代码 | 对应回归 |
 | --- | --- | --- | --- |
 | 首次显示用错字体、更新后导出旧图、加载失败后重试 | [卡片就绪、资源依赖与导出](card-ready.md) | [CardReadiness.update 和 draw](../packages/src/card/readiness.ts) | [就绪周期](../packages/src/card/__tests__/readiness.test.js) · [资源](../packages/src/card/__tests__/resources.test.js) |
+| 出框卡没有铺满、533×533 卡图被卡框裁切、灵摆卡图被裁、卡名渐变主题不生效 | [卡图布局与卡名渐变主题](artwork-layout.md) | [YugiohCard.prepareLayout / drawArtwork](../packages/src/yugioh-card/index.ts) · [resolveGradientStyle](../packages/src/text-theme/themes.ts) | [出框与卡图布局](../packages/src/yugioh-card/__tests__/fullart.test.js) · [渐变主题](../packages/src/text-theme/__tests__/themes.test.js) |
 | 改了 JSON 字段，想追到文字节点和注音 | [卡片字段与排版流程](compress-text-refactor.md) | [CompressText.set 和 compressText](../packages/src/compress-text/compress-text.ts) | [通用排版](../packages/src/compress-text/__tests__/compress-text.test.js) |
 | 注音组被拆开、长词溢出、手动换行影响段号 | [从原文到断行单元](text-breaking.md) | [parseBreakText](../packages/src/compress-text/breaking/split-break-word.ts) | [解析](../packages/src/compress-text/__tests__/split-break-word.test.js) · [换行](../packages/src/compress-text/__tests__/breaking.test.js) |
 | 行首括号留白过大、句号恰好挤到下一行 | [行首行尾的标点留白](line-edge-punctuation.md) | [LinePunctuation](../packages/src/compress-text/layout/line-punctuation.ts) | [行边标点](../packages/src/compress-text/__tests__/line-punctuation.test.js) |

@@ -1,7 +1,8 @@
-import type { IGroup, IImage, ILeafer, IRect } from '@leafer-ui/interface';
+import type { IGroup, IImage, IImagePaint, ILeafer, IRect } from '@leafer-ui/interface';
 import { Group, Image, Rect, Text } from 'leafer-unified';
 import { Card, type CardOptions } from '../card/index.ts';
 import type { YugiohStyle } from '../card/style-types.ts';
+import { collectImages, type CardImages } from '../card/resources.ts';
 import { CompressText } from '../compress-text/index.ts';
 import { numberToFull, leaferVisibility } from '../utils/index.ts';
 import scStyle from './style/sc-style.ts';
@@ -19,13 +20,18 @@ export interface YugiohCardData {
   name: string;
   nameColor: string;
   nameTextAlign: 'left' | 'center' | 'right';
-  applyNameGradient: boolean;
-  nameGradientColor1: string;
-  nameGradientColor2: string;
+  applyNameGradient: boolean | null;
+  nameGradientColor1: string | null;
+  nameGradientColor2: string | null;
+  nameGradientTheme: '' | 'silver' | 'gold' | 'platinum';
+  nameGradientStrokeAlpha: number | null;
+  nameGradientStrokeWidthRate: number | null;
   cardLayout: 'monster' | 'spell' | 'trap' | 'pendulum';
   attribute: 'dark' | 'light' | 'earth' | 'water' | 'fire' | 'wind' | 'divine' | '';
   spellTrapIcon: '' | 'equip' | 'field' | 'quick-play' | 'ritual' | 'continuous' | 'counter';
   artwork: string;
+  artworkAspectRatio: number | null;
+  fullArt: boolean | null;
   monsterFrame: 'normal' | 'effect' | 'ritual' | 'fusion' | 'synchro' | 'xyz' | 'link' | 'token';
   pendulumFrame: 'normal-pendulum' | 'effect-pendulum' | 'ritual-pendulum' | 'fusion-pendulum' | 'synchro-pendulum' | 'xyz-pendulum';
   level: number;
@@ -72,6 +78,7 @@ export class YugiohCard extends Card<YugiohCardData> {
   spellTrapLabelNode: IGroup | null = null;
   artworkNode: IRect | null = null;
   artworkMaskNode: IImage | null = null;
+  fullArtTextboxNode: IImage | null = null;
   pendulumScaleNode: IGroup | null = null;
   pendulumEffectNode: CompressText | null = null;
   cardNumberNode: CompressText | null = null;
@@ -87,6 +94,8 @@ export class YugiohCard extends Card<YugiohCardData> {
   anniversaryMarkNode: IImage | null = null;
   cardWidth = 1394;
   cardHeight = 2031;
+  measuredArtworkAspectRatio = 1;
+  isSpecialImageMask = false;
 
   data: YugiohCardData = {
     language: 'sc',
@@ -94,13 +103,18 @@ export class YugiohCard extends Card<YugiohCardData> {
     name: '',
     nameColor: '',
     nameTextAlign: 'left',
-    applyNameGradient: false,
-    nameGradientColor1: '#999999',
-    nameGradientColor2: '#ffffff',
+    applyNameGradient: null,
+    nameGradientColor1: null,
+    nameGradientColor2: null,
+    nameGradientTheme: '',
+    nameGradientStrokeAlpha: null,
+    nameGradientStrokeWidthRate: null,
     cardLayout: 'monster',
     attribute: 'dark',
     spellTrapIcon: '',
     artwork: '',
+    artworkAspectRatio: null,
+    fullArt: null,
     monsterFrame: 'normal',
     pendulumFrame: 'normal-pendulum',
     level: 0,
@@ -148,8 +162,13 @@ export class YugiohCard extends Card<YugiohCardData> {
     this.drawLevel();
     this.drawRank();
     this.drawSpellTrapLabel();
-    this.drawArtwork();
-    this.drawArtworkMask();
+    if (this.fullArt) {
+      this.drawFullArt();
+      this.drawFullArtTextbox();
+    } else {
+      this.drawArtwork();
+      this.drawArtworkMask();
+    }
     this.drawPendulumScale();
     this.drawPendulumEffect();
     this.drawCardNumber();
@@ -178,6 +197,38 @@ export class YugiohCard extends Card<YugiohCardData> {
     });
   }
 
+  get artworkAspectRatio(): number {
+    return this.data.artworkAspectRatio ?? this.measuredArtworkAspectRatio;
+  }
+
+  /** 宽高比小于 0.7 的插画默认按出框卡处理，可用 fullArt 显式覆盖。 */
+  get fullArt(): boolean {
+    return this.data.fullArt ?? this.artworkAspectRatio < 0.7;
+  }
+
+  /** 绘制前通过卡图原始尺寸确定出框、特殊蒙版与灵摆卡图布局；返回 false 表示图片仍在加载。 */
+  prepareLayout(images: CardImages, retry = false): boolean {
+    const artwork = this.data.artwork;
+    this.measuredArtworkAspectRatio = 1;
+    this.isSpecialImageMask = false;
+    if (!artwork) return true;
+    const required = collectImages(this);
+    if (!required.has(artwork)) {
+      required.set(artwork, { paint: { type: 'image', url: artwork } as IImagePaint, targets: [] });
+    }
+    images.sync(retry, required);
+    const record = images.records.get(artwork);
+    if (!record) return true;
+    if (record.status === 'failed') throw record.error;
+    if (record.status === 'loading') return false;
+    const { width, height } = record.image;
+    if (width > 0 && height > 0) {
+      this.measuredArtworkAspectRatio = width / height;
+      this.isSpecialImageMask = width === 533 && height === 533;
+    }
+    return true;
+  }
+
   drawName() {
     const { name } = this.style;
 
@@ -198,6 +249,11 @@ export class YugiohCard extends Card<YugiohCardData> {
       gradient: this.data.applyNameGradient,
       gradientColor1: this.data.nameGradientColor1,
       gradientColor2: this.data.nameGradientColor2,
+      gradientTheme: this.data.nameGradientTheme,
+      gradientFullArt: this.fullArt,
+      gradientLanguage: this.data.language,
+      gradientStrokeAlpha: this.data.nameGradientStrokeAlpha,
+      gradientStrokeWidthRate: this.data.nameGradientStrokeWidthRate,
       rtFontSize: name.rtFontSize,
       rtOffsetY: name.rtOffsetY,
       rtColor: this.autoNameColor,
@@ -358,11 +414,33 @@ export class YugiohCard extends Card<YugiohCardData> {
       this.leafer.add(this.artworkNode);
     }
 
+    const isPendulum = this.data.cardLayout === 'pendulum';
+    let width = 1054;
+    let height = 1054;
+    let x = 170;
+    let y = 375;
+    let zIndex = 10;
+    if (this.isSpecialImageMask) {
+      // 533×533 特殊卡图自带边框，绘制在卡图蒙版上方。
+      width = 1097;
+      height = 1097;
+      x = 148;
+      y = 354;
+      zIndex = 21;
+    } else if (isPendulum) {
+      // 横版灵摆图限制在卡图区；竖版可延伸到半透明灵摆文本框后方。
+      width = 1205;
+      height = this.artworkAspectRatio > 1 ? 898 : 1535;
+      x = 94;
+      y = 364;
+    }
+
     this.artworkNode.set({
-      width: this.data.cardLayout === 'pendulum' ? 1205 : 1054,
-      height: this.data.cardLayout === 'pendulum' ? 1205 : 1054,
-      x: this.data.cardLayout === 'pendulum' ? 94 : 170,
-      y: this.data.cardLayout === 'pendulum' ? 364 : 375,
+      width,
+      height,
+      x,
+      y,
+      cornerRadius: 0,
       fill: {
         type: 'image',
         url: this.data.artwork,
@@ -370,7 +448,48 @@ export class YugiohCard extends Card<YugiohCardData> {
         align: 'top',
       },
       visible: leaferVisibility(this.data.artwork),
-      zIndex: 10,
+      zIndex,
+    });
+  }
+
+  drawFullArt() {
+    if (!this.artworkNode) {
+      this.artworkNode = new Rect();
+      this.leafer.add(this.artworkNode);
+    }
+    if (this.artworkMaskNode) this.artworkMaskNode.set({ visible: false });
+
+    this.artworkNode.set({
+      width: this.cardWidth,
+      height: this.cardHeight,
+      x: 0,
+      y: 0,
+      cornerRadius: this.data.roundCorners ? 24 : 0,
+      fill: {
+        type: 'image',
+        url: this.data.artwork,
+        mode: 'cover',
+      },
+      visible: leaferVisibility(this.data.artwork),
+      zIndex: 1,
+    });
+  }
+
+  /** 出框文本框贴图按 680×986 画布设计，这里按 1394×2031 等比放置。 */
+  drawFullArtTextbox() {
+    if (!this.fullArtTextboxNode) {
+      this.fullArtTextboxNode = new Image();
+      this.leafer.add(this.fullArtTextboxNode);
+    }
+    const isPendulum = this.data.cardLayout === 'pendulum';
+    this.fullArtTextboxNode.set({
+      url: `${this.baseImage}/card-textbox-fullart${isPendulum ? '-pendulum' : ''}.png`,
+      x: isPendulum ? 72 : 76,
+      y: isPendulum ? 1242 : 1490,
+      width: isPendulum ? 1253 : 1242,
+      height: isPendulum ? 687 : 435,
+      visible: true,
+      zIndex: 20,
     });
   }
 
@@ -379,12 +498,14 @@ export class YugiohCard extends Card<YugiohCardData> {
       this.artworkMaskNode = new Image();
       this.leafer.add(this.artworkMaskNode);
     }
+    if (this.fullArtTextboxNode) this.fullArtTextboxNode.set({ visible: false });
 
     const artworkMaskUrl = this.data.cardLayout === 'pendulum' ? `${this.baseImage}/card-mask-pendulum.png` : `${this.baseImage}/card-mask.png`;
     this.artworkMaskNode.set({
       url: artworkMaskUrl,
       x: this.data.cardLayout === 'pendulum' ? 68 : 117,
       y: this.data.cardLayout === 'pendulum' ? 342 : 322,
+      visible: true,
       zIndex: 20,
     });
   }
@@ -530,7 +651,7 @@ export class YugiohCard extends Card<YugiohCardData> {
     });
 
     this.linkArrowsNode.set({
-      visible: this.data.cardLayout === 'monster' && this.data.monsterFrame === 'link',
+      visible: !this.fullArt && this.data.cardLayout === 'monster' && this.data.monsterFrame === 'link',
       zIndex: 120,
     });
   }

@@ -58,7 +58,7 @@ export const collectFonts = (card: CardResources) => {
   return families;
 };
 
-const collectImages = (card: CardResources) => {
+export const collectImages = (card: CardResources) => {
   const images: ImageRequirements = new Map();
   visitVisible(card, node => collectNodeImages(node, images));
   return images;

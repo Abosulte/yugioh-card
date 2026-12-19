@@ -241,11 +241,11 @@ test('CompressText gradient styling is applied to ruby nodes', () => {
   });
   const rubyNode = instance.rubyList[0].rubyNode;
 
-  assert.equal(rubyNode.stroke, 'rgba(0, 0, 0, 0.6)');
+  assert.equal(rubyNode.stroke, 'rgba(0, 0, 0, 0.2)');
   assert.equal(rubyNode.strokeAlign, 'outside');
   assert.equal(rubyNode.fill.type, 'linear');
   assert.equal(rubyNode.fill.stops.length, 5);
-  assert.equal(rubyNode.shadow.color, 'rgba(0, 0, 0, 0.6)');
+  assert.equal(rubyNode.innerShadow.color, 'rgba(0, 0, 0, 0.3)');
 });
 
 test('CompressText compresses wide annotations before reserving their remaining width', t => {

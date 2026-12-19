@@ -32,6 +32,7 @@ import { layoutJpEffect } from './layout/jp-effect.ts';
 import type { JpParagraphOptions } from './layout/jp-paragraph.ts';
 import { createJpRubyResolver } from './layout/jp-ruby.ts';
 import { planJpReadings, type ReadingLayout } from './layout/jp-readings.ts';
+import { resolveGradientStyle } from '../text-theme/themes.ts';
 import type {
   Annotation, BreakUnit, CompressTextOptions, HardBreakSegment, JpReading,
   ParsedRuby, RubyLayout, TextItem, TextLeafStyle, TextPaint, TextSettings,
@@ -61,10 +62,6 @@ const scaleXSearchPrecision = 0.01; // 高度压缩时二分搜索的停止精�
 const scaleXSearchLimit = 32; // 每个字号档位的搜索预算，避免无解时持续到浮点下溢。
 const smallFontFallbackScaleXThreshold = 0.7; // autoSmallSize 触发切换到小字模式的缩放阈值。
 const gradientStops = [0, 0.4, 0.55, 0.6, 0.75]; // 渐变填充的关键色标位置。
-const gradientStrokeColor = 'rgba(0, 0, 0, 0.6)'; // 渐变模式下正文描边与阴影共用的颜色。
-const gradientStrokeWidthRatio = 0.025; // 渐变模式下描边宽度相对字号的倍率。
-const gradientShadowBlurRatio = 0.015; // 渐变模式下阴影模糊相对字号的倍率。
-const gradientShadowOffsetYRatio = 0.025; // 渐变模式下阴影纵向偏移相对字号的倍率。
 const exceedsHeight = (actual: number, limit: number) => actual - limit > 8 * Number.EPSILON * Math.max(1, Math.abs(actual), Math.abs(limit));
 
 const TextGroup: new () => IGroup = Group;
@@ -95,9 +92,14 @@ export class CompressText extends TextGroup {
   declare textJustifyLast: boolean;
   declare color: TextSettings['color'];
   declare strokeWidth: number;
-  declare gradient: boolean;
-  declare gradientColor1: string;
-  declare gradientColor2: string;
+  declare gradient: TextSettings['gradient'];
+  declare gradientColor1: TextSettings['gradientColor1'];
+  declare gradientColor2: TextSettings['gradientColor2'];
+  declare gradientTheme: TextSettings['gradientTheme'];
+  declare gradientFullArt: TextSettings['gradientFullArt'];
+  declare gradientLanguage: TextSettings['gradientLanguage'];
+  declare gradientStrokeAlpha: TextSettings['gradientStrokeAlpha'];
+  declare gradientStrokeWidthRate: TextSettings['gradientStrokeWidthRate'];
   declare rtFontFamily: string;
   declare rtFontSize: number;
   declare rtFontWeight: TextSettings['rtFontWeight'];
@@ -165,9 +167,14 @@ export class CompressText extends TextGroup {
       textJustifyLast: false,
       color: 'black',
       strokeWidth: 0,
-      gradient: false,
-      gradientColor1: '#999999',
-      gradientColor2: '#ffffff',
+      gradient: null,
+      gradientColor1: null,
+      gradientColor2: null,
+      gradientTheme: '',
+      gradientFullArt: false,
+      gradientLanguage: '',
+      gradientStrokeAlpha: null,
+      gradientStrokeWidthRate: null,
       rtFontFamily: 'ygo-tip',
       rtFontSize: 13,
       rtFontWeight: 'bold',
@@ -282,7 +289,7 @@ export class CompressText extends TextGroup {
     if (changed && !needCompressText && (this.constructor !== CompressText || !defaultTextMethods.every(([name, method]) => this[name] === method))) {
       needCompressText = true;
     }
-    const canUpdateColors = !this.gradient && typeof this.color === 'string' && typeof this.rtColor === 'string';
+    const canUpdateColors = !this.#gradientStyle() && typeof this.color === 'string' && typeof this.rtColor === 'string';
     if (needCompressText || (changed && (!this.group || this.group.destroyed)) || (colorsChanged && !canUpdateColors)) {
       this.compressText();
     } else if (colorsChanged) {
@@ -714,7 +721,7 @@ export class CompressText extends TextGroup {
     if (!this.#jpParagraph || sideBearingModes.get(this) !== 'optical' || !metrics?.clearance ||
       this.textAlign !== 'justify' || this.textJustifyLast || !this.width || !this.height ||
       this.compressSegments.length || this.letterSpacing || this.wordSpacing || this.rtLetterSpacing ||
-      this.strokeWidth || this.rtStrokeWidth || this.gradient || this.rtScaleXOverride !== null ||
+      this.strokeWidth || this.rtStrokeWidth || this.#gradientStyle() || this.rtScaleXOverride !== null ||
       this.currentLine + 1 <= this.hardBreakSegments.length || this.constructor !== CompressText) return false;
     const plan = layoutJpEffect(this.hardBreakSegments, metrics, {
       ...readings,
@@ -1318,11 +1325,12 @@ export class CompressText extends TextGroup {
     if (!this.#resolvePunctuation) return;
     const currentFontSize = this.getCurrentFontSize();
     const fontSize = currentFontSize * this.fontSizeScale;
+    const gradientStyle = this.#gradientStyle();
     this.#punctuationLayout = {
       fontSize,
       fontSizeRatio: currentFontSize / this.fontSize,
       letterSpacing: Math.max(0, this.letterSpacing),
-      strokeOutset: this.gradient ? fontSize * (gradientStrokeWidthRatio + gradientShadowBlurRatio) : Math.max(0, this.strokeWidth) / 2,
+      strokeOutset: gradientStyle ? fontSize * (gradientStyle.strokeWidthRate + gradientStyle.innerShadow.blurRate) : Math.max(0, this.strokeWidth) / 2,
       rtStrokeOutset: Math.max(0, this.rtStrokeWidth) / 2,
     };
   }
@@ -1568,41 +1576,54 @@ export class CompressText extends TextGroup {
 
   // 视觉效果与边界
 
+  #gradientStyle() {
+    return resolveGradientStyle({
+      gradient: this.gradient,
+      gradientTheme: this.gradientTheme,
+      gradientFullArt: this.gradientFullArt,
+      gradientLanguage: this.gradientLanguage,
+      gradientColor1: this.gradientColor1,
+      gradientColor2: this.gradientColor2,
+      gradientStrokeAlpha: this.gradientStrokeAlpha,
+      gradientStrokeWidthRate: this.gradientStrokeWidthRate,
+    });
+  }
+
   /**
-   * 为正文节点应用渐变、描边和阴影效果。
+   * 为正文节点应用渐变、描边和内阴影效果。
    *
-   * 仅在 gradient 开启时生效。
+   * 样式由渐变主题解析得到；未启用渐变时不做任何处理。
    */
   createGradient() {
-    if (this.gradient) {
-      const fontSize = this.getCurrentFontSize();
-      this.rubyList.forEach(ruby => {
-        const rubyNode = ruby.rubyNode;
-        const paint: TextPaint = {
-          fill: {
-            type: 'linear',
-            stops: [
-              { offset: gradientStops[0], color: this.gradientColor1 },
-              { offset: gradientStops[1], color: this.gradientColor2 },
-              { offset: gradientStops[2], color: this.gradientColor2 },
-              { offset: gradientStops[3], color: this.gradientColor1 },
-              { offset: gradientStops[4], color: this.gradientColor2 },
-            ],
-          },
-          stroke: gradientStrokeColor,
-          strokeWidth: fontSize * gradientStrokeWidthRatio * this.fontSizeScale,
-          strokeAlign: 'outside',
-          shadow: {
-            blur: fontSize * gradientShadowBlurRatio * this.fontSizeScale,
-            x: 0,
-            y: fontSize * gradientShadowOffsetYRatio * this.fontSizeScale,
-            color: gradientStrokeColor,
-          },
-        };
-        if (ruby.bodyRun) ruby.bodyRun.paint(paint);
-        else rubyNode.set(paint as ITextInputData);
-      });
-    }
+    const style = this.#gradientStyle();
+    if (!style) return;
+    const fontSize = this.getCurrentFontSize() * this.fontSizeScale;
+    this.rubyList.forEach(ruby => {
+      const rubyNode = ruby.rubyNode;
+      const paint: TextPaint = {
+        fill: {
+          type: 'linear',
+          stops: [
+            { offset: gradientStops[0], color: style.color1 },
+            { offset: gradientStops[1], color: style.color2 },
+            { offset: gradientStops[2], color: style.color2 },
+            { offset: gradientStops[3], color: style.color1 },
+            { offset: gradientStops[4], color: style.color2 },
+          ],
+        },
+        stroke: `rgba(0, 0, 0, ${style.strokeAlpha})`,
+        strokeWidth: fontSize * style.strokeWidthRate,
+        strokeAlign: 'outside',
+        innerShadow: {
+          color: style.innerShadow.color,
+          blur: fontSize * style.innerShadow.blurRate,
+          x: fontSize * style.innerShadow.offsetXRate,
+          y: fontSize * style.innerShadow.offsetYRate,
+        },
+      };
+      if (ruby.bodyRun) ruby.bodyRun.paint(paint);
+      else rubyNode.set(paint as ITextInputData);
+    });
   }
 
   /**

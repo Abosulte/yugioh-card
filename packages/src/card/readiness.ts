@@ -3,11 +3,15 @@ import { LeaferEvent } from 'leafer-unified';
 import { withTextLayoutContext } from '../compress-text/layout-context.ts';
 import { fontFamilyKey, getLoadedFontEntry, subscribeFontChanges, type FontEntry, type FontResource } from '../utils/font-loader.ts';
 import { defaultResourceTimeout, readyError, resourceError } from '../utils/resource-error.ts';
+import { isBrowser } from '../utils/index.ts';
 import { CardImages, collectResources, type ImageRequirements } from './resources.ts';
 import type { Card } from './index.ts';
 
 const projectFont = /^(?:ygo-|rd-|custom[12]$)/;
-type RenderCard = Pick<Card, 'leafer' | 'draw'>;
+type RenderCard = Pick<Card, 'leafer' | 'draw'> & {
+  /** 由卡片在绘制前确认布局所需的图片尺寸；返回 false 表示仍在加载。 */
+  prepareLayout?: (images: CardImages, retry?: boolean) => boolean;
+};
 type GetFonts = (retry: boolean) => FontResource | null;
 
 /** 资源可以共享；就绪周期、最终排版及视图等待只属于当前卡片。 */
@@ -16,6 +20,7 @@ export class CardReadiness {
   fontVersion = 0;
   loadedFonts = new Map<string, FontEntry>();
   pending = false;
+  layoutReady = true;
   private retryFailedFonts = true;
   disposed = false;
   queued = false;
@@ -94,8 +99,12 @@ export class CardReadiness {
     this.cancelView?.();
     const initial = !this.hasDrawn;
     try {
-      this.draw();
-      this.images.sync(retry || initial, this.imageRequirements);
+      this.layoutReady = this.card.prepareLayout?.(this.images, retry || initial) ?? true;
+      // 浏览器先显示预览；Node 等卡图尺寸确定后再进行完整排版。
+      if (isBrowser || this.layoutReady) {
+        this.draw();
+        this.images.sync(retry || initial, this.imageRequirements);
+      }
     } catch (error) {
       this.finish(error);
       // 构造失败时调用方拿不到实例，必须在这里释放本卡资源。
@@ -177,6 +186,15 @@ export class CardReadiness {
   }
 
   check() {
+    if (!this.layoutReady) {
+      this.layoutReady = this.card.prepareLayout?.(this.images) ?? true;
+      if (!this.layoutReady) return;
+      this.cancelView?.();
+      this.draw();
+      this.images.sync(false, this.imageRequirements);
+      this.schedule();
+      return;
+    }
     const required = this.requiredFonts();
     let imagesPending = false;
     // 先检查所有已知失败，避免被仍在加载的字体或其他图片遮蔽。

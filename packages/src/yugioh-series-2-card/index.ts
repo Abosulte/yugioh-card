@@ -14,9 +14,12 @@ export interface YugiohSeries2CardData {
   name: string;
   nameColor: string;
   nameTextAlign: 'left' | 'center' | 'right';
-  applyNameGradient: boolean;
-  nameGradientColor1: string;
-  nameGradientColor2: string;
+  applyNameGradient: boolean | null;
+  nameGradientColor1: string | null;
+  nameGradientColor2: string | null;
+  nameGradientTheme: '' | 'silver' | 'gold' | 'platinum';
+  nameGradientStrokeAlpha: number | null;
+  nameGradientStrokeWidthRate: number | null;
   cardLayout: 'monster' | 'spell' | 'trap';
   attribute: 'dark' | 'light' | 'earth' | 'water' | 'fire' | 'wind' | 'divine' | '';
   spellTrapIcon: '' | 'equip' | 'field' | 'quick-play' | 'ritual' | 'continuous' | 'counter';
@@ -64,9 +67,12 @@ export class YugiohSeries2Card extends Card<YugiohSeries2CardData> {
     name: '',
     nameColor: '',
     nameTextAlign: 'left',
-    applyNameGradient: false,
-    nameGradientColor1: '#999999',
-    nameGradientColor2: '#ffffff',
+    applyNameGradient: null,
+    nameGradientColor1: null,
+    nameGradientColor2: null,
+    nameGradientTheme: '',
+    nameGradientStrokeAlpha: null,
+    nameGradientStrokeWidthRate: null,
     cardLayout: 'monster',
     attribute: 'dark',
     spellTrapIcon: '',
@@ -148,6 +154,10 @@ export class YugiohSeries2Card extends Card<YugiohSeries2CardData> {
       gradient: this.data.applyNameGradient,
       gradientColor1: this.data.nameGradientColor1,
       gradientColor2: this.data.nameGradientColor2,
+      gradientTheme: this.data.nameGradientTheme,
+      gradientLanguage: this.data.language,
+      gradientStrokeAlpha: this.data.nameGradientStrokeAlpha,
+      gradientStrokeWidthRate: this.data.nameGradientStrokeWidthRate,
       rtFontSize: name.rtFontSize,
       rtOffsetY: name.rtOffsetY,
       rtColor: this.autoNameColor,

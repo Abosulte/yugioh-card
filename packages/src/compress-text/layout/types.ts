@@ -3,6 +3,7 @@ import type { BodyRun } from '../body-run.ts';
 import type { SideBearingMode } from '../glyph-metrics.ts';
 import type { PunctuationSpacing, PunctuationTrim } from './line-punctuation.ts';
 import type { JpParagraphOptions } from './jp-paragraph.ts';
+import type { GradientThemeName } from '../../text-theme/themes.ts';
 
 export interface TextSettings {
   text: string | number;
@@ -17,9 +18,14 @@ export interface TextSettings {
   textJustifyLast: boolean;
   color: IFill & IStroke;
   strokeWidth: number;
-  gradient: boolean;
-  gradientColor1: string;
-  gradientColor2: string;
+  gradient: boolean | null;
+  gradientColor1: string | null;
+  gradientColor2: string | null;
+  gradientTheme: '' | GradientThemeName;
+  gradientFullArt: boolean;
+  gradientLanguage: string;
+  gradientStrokeAlpha: number | null;
+  gradientStrokeWidthRate: number | null;
   rtFontFamily: string;
   rtFontSize: number;
   rtFontWeight: IFontWeight;
